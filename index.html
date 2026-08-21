@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="build" content="v2026-08-21-1400">
+<meta name="theme" content="blue">
+<title>项目进度台</title>
+<style>
+  :root{
+    --primary:#1565c0; --primary-mid:#1976d2; --primary-light:#e3f2fd; --primary-soft:#eaf4fc; --primary-soft2:#f5fafd;
+    --bg:#f4f7fb; --card:#ffffff; --text:#1a2532; --muted:#5b6b7d; --border:#d4e2ee;
+    --red:#d32f2f; --orange:#ef6c00; --blue:#1565c0; --teal:#00897b; --purple:#7b1fa2;
+    --shadow:0 1px 3px rgba(21,101,192,.10),0 1px 2px rgba(0,0,0,.04);
+    /* 状态配色：让项目卡片一眼可区分 */
+    --st-active:#1565c0;     /* 进行中/验收中/立项中/推进 */
+    --st-waiting:#ef6c00;    /* 待汇报/待处理/等待/结 */
+    --st-done:#607d8b;       /* 已完成/已验收/已结算 */
+    --st-progress:#00897b;   /* 调研/编写/沟通/持续 */
+    --st-other:#90a4ae;      /* 默认 */
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;width:100%;overflow-x:hidden;scroll-behavior:smooth}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--text); font-size:15px; line-height:1.5;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  a{color:var(--primary);text-decoration:none}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  input,select,textarea{font-family:inherit;font-size:16px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:#fff;color:var(--text);width:100%;min-width:0}
+  textarea{resize:vertical;min-height:90px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--primary);color:#fff;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:600;min-height:44px;white-space:nowrap}
+  .btn:hover{background:#0d47a1}
+  .btn.ghost{background:var(--primary-light);color:var(--primary)}
+  .btn.ghost:hover{background:#cfe5fa}
+  .btn.sm{min-height:36px;padding:6px 10px;font-size:13px}
+  .btn.danger{background:#fdecea;color:var(--red)}
+  .icon{width:18px;height:18px;display:inline-block;vertical-align:middle;flex:none}
+
+  /* file:// 自检 banner */
+  #bootErr{display:none;background:#fdecea;color:var(--red);border-bottom:1px solid #f5c6c2;padding:12px 16px;font-size:14px}
+  #bootErr b{font-weight:700}
+  #bootErr code{background:#fff;padding:2px 6px;border-radius:4px;font-family:monospace}
+
+  /* 顶部 */
+  header{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+  .head-inner{max-width:1080px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;color:var(--primary)}
+  .logo .dot{width:26px;height:26px;border-radius:8px;background:var(--primary);display:flex;align-items:center;justify-content:center}
+  .head-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .pathhint{font-size:12px;color:var(--muted);width:100%;margin-top:2px}
+
+  /* 筛选条 */
+  nav.tabs{max-width:1080px;margin:14px auto 0;padding:0 16px;display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:62px;z-index:20;background:var(--bg);padding-top:8px;padding-bottom:8px}
+  .tab{padding:8px 14px;border-radius:20px;font-size:13px;font-weight:600;color:var(--muted);background:#fff;border:1px solid var(--border);min-height:40px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+  .tab.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+  main{max-width:1080px;margin:12px auto 90px;padding:0 16px;display:flex;flex-direction:column;gap:14px}
+
+  .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .toolbar .spacer{flex:1;min-width:8px}
+  .switch{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap}
+  .switch input[type=checkbox]{width:auto;min-width:auto}
+
+  /* 项目卡片：左边 5px 状态竖条 + 头部按状态自动着色 */
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:13px 15px 13px 18px;box-shadow:var(--shadow);position:relative;transition:border-color .2s, transform .15s}
+  .card:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(21,101,192,.12),0 2px 4px rgba(0,0,0,.04)}
+  .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;border-radius:16px 0 0 16px;background:var(--st-other)}
+  .card.bar-active::before{background:var(--st-active)}
+  .card.bar-waiting::before{background:var(--st-waiting)}
+  .card.bar-done::before{background:var(--st-done)}
+  .card.bar-progress::before{background:var(--st-progress)}
+  .card.bar-other::before{background:var(--st-other)}
+  .card.hidden-card{opacity:.55}
+  .card.collapsed .card-body{display:none}
+  .card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pno{font-size:12px;font-weight:700;color:#fff;background:var(--primary);border-radius:6px;padding:2px 8px;white-space:nowrap}
+  .ptype{font-size:11px;color:#fff;background:var(--st-other);border-radius:6px;padding:2px 8px;white-space:nowrap;font-weight:600}
+  .ptype.ptype-咨询类{background:var(--primary)}
+  .ptype.ptype-公司内部项目{background:var(--purple)}
+  .pname{font-weight:700;font-size:15px;line-height:1.35;flex:1;min-width:120px;word-break:break-word}
+  .status-chip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px;white-space:nowrap;border:1px solid transparent}
+  .status-chip.bg-active{background:var(--primary-light);color:var(--primary);border-color:#bbdefb}
+  .status-chip.bg-waiting{background:#fff3e0;color:var(--orange);border-color:#ffe0b2}
+  .status-chip.bg-done{background:#eceff1;color:var(--st-done);border-color:#cfd8dc}
+  .status-chip.bg-progress{background:#e0f2f1;color:var(--teal);border-color:#b2dfdb}
+  .status-chip.bg-other{background:#f5f7fa;color:var(--muted);border-color:var(--border)}
+  .card-actions{display:flex;gap:6px;flex-wrap:wrap}
+  .card-actions .btn.ghost{min-height:32px;padding:4px 10px;font-size:12px}
+  .chev-btn{background:var(--primary-soft);color:var(--primary);border-radius:8px;min-height:32px;min-width:32px;padding:0 8px;font-size:13px;font-weight:700}
+  .card-body{margin-top:10px;display:flex;flex-direction:column;gap:10px}
+  .card-detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 16px;font-size:13px;color:#2a3848}
+  .card-detail .lbl{color:var(--muted);font-weight:600;margin-right:4px}
+  .card-detail .val{word-break:break-word}
+  .overdue{color:var(--red);font-weight:700}
+  .note{font-size:12px;color:var(--muted);background:var(--primary-soft2);border:1px dashed var(--border);border-radius:8px;padding:6px 9px;word-break:break-word;white-space:pre-wrap}
+
+  /* 子区块（待办/日志/里程碑） */
+  .subsec{border:1px solid var(--border);border-radius:12px;background:#f8fbfd;overflow:hidden}
+  .subsec-head{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;user-select:none;background:#f1f6fb}
+  .subsec-head .chev{transition:transform .2s;font-size:11px;color:var(--muted);display:inline-block}
+  .subsec.collapsed .chev{transform:rotate(-90deg)}
+  .subsec.collapsed .subsec-body{display:none}
+  .subsec-head .ttl{font-weight:700;font-size:14px;color:#28354a}
+  .count-badge{font-size:11px;background:var(--primary);color:#fff;border-radius:10px;padding:1px 8px;font-weight:600}
+  .subsec-head .spacer{flex:1}
+  .subsec-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+
+  /* 任务条目 */
+  .titem{background:#fff;border:1px solid var(--border);border-radius:10px;padding:9px 11px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start}
+  .titem.done{opacity:.55}
+  .titem.done .ti-title{text-decoration:line-through}
+  .tmain{min-width:0;display:flex;flex-direction:column;gap:4px}
+  .ti-title{font-weight:600;font-size:14px;line-height:1.35;word-break:break-word}
+  .ti-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted)}
+  .titem .pactions{display:flex;gap:4px;align-items:center}
+  .titem .cb{flex:none;margin-top:3px}
+  .titem .pactions .btn.ghost{min-height:30px;padding:4px 8px;font-size:12px}
+  .tag{font-size:11px;padding:2px 8px;border-radius:20px;background:#fff;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+  .tag.p0{background:#fdecea;color:var(--red);border-color:#f5c6c2}
+  .tag.p1{background:#fff3e0;color:var(--orange);border-color:#ffe0b2}
+  .tag.p2{background:#eef2f0;color:var(--muted);border-color:#dce8dd}
+
+  /* 里程碑环形（卡片内紧凑版） */
+  .ms-compact{display:flex;align-items:center;gap:12px}
+  .ms-ring{flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:14px}
+  .ms-info{flex:1;min-width:0}
+  .ms-name{font-weight:700;word-break:break-word}
+  .ms-date{font-size:12px;color:var(--muted)}
+
+  /* 日志预览（卡片内） */
+  .diary-mini{background:#0d1f33;color:#cee3f6;border-radius:10px;padding:10px 12px;font-family:"SFMono-Regular",Consolas,monospace;font-size:12.5px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;line-height:1.6}
+
+  /* 今天要处理（置底） */
+  .today{max-width:1080px;margin:14px auto 110px;padding:0 16px}
+  .today-card{background:linear-gradient(135deg,#e3f2fd,#eaf4fc);border:1px solid var(--border);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow)}
+  .today-card h2{margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:8px}
+  .today-sub{font-size:12px;color:var(--muted);margin-bottom:10px}
+  .today-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;padding:9px 0;border-top:1px dashed #cfe3d2}
+  .today-item:first-of-type{border-top:none}
+  .today-item .cb{margin-top:2px}
+  .today-item .ti-body{min-width:0}
+  .today-item .ti-title{font-weight:600;line-height:1.35;word-break:break-word}
+  .today-item .ti-meta{font-size:12px;color:var(--muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .milestone-alert{background:#fff8e1;border:1px solid #ffe7a3;color:#8a6d00;border-radius:10px;padding:8px 10px;font-size:13px;margin-top:6px}
+
+  /* 弹窗 */
+  .mask{position:fixed;inset:0;background:rgba(20,40,25,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .mask.show{display:flex}
+  .modal{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:460px;max-height:88vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  .modal h3{margin:0 0 14px;font-size:17px;color:var(--primary)}
+  .form-row{margin-bottom:12px}
+  .form-row label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px;font-weight:600}
+  .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+
+  .empty{color:var(--muted);text-align:center;padding:14px;font-size:13px}
+  .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1f2a24;color:#fff;padding:10px 18px;border-radius:24px;font-size:14px;z-index:99;opacity:0;transition:.25s;pointer-events:none}
+  .toast.show{opacity:1}
+
+  @media(max-width:768px){
+    .head-inner{padding:10px 12px}
+    .logo{font-size:15px}
+    nav.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--border);margin:0;padding:6px 8px;z-index:30;justify-content:space-around;box-shadow:0 -2px 8px rgba(0,0,0,.05);top:auto}
+    nav.tabs .tab{flex:1;justify-content:center;border:none;background:none;color:var(--muted);flex-direction:column;gap:2px;font-size:11px;padding:6px 2px;min-height:auto}
+    nav.tabs .tab.active{background:none;color:var(--primary)}
+    main{margin-bottom:96px;padding:0 12px}
+    .today{padding:0 12px}
+  }
+</style>
+</head>
+<body>
+
+<div id="bootErr">
+  <b>本地服务没起来 — 你看到的还是空数据。</b><br>
+  这是浏览器用 <code>file://</code> 协议直接打开了 HTML，所有 API 请求都会被 CORS 拦住。<br>
+  <b>解决办法：</b> 先关闭本窗口，然后双击「项目进度台」目录里的 <code>start.bat</code>，它会自动启动服务并打开浏览器（http://localhost:8777）。
+</div>
+
+<header>
+  <div class="head-inner">
+    <div class="logo">
+      <span class="dot">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 4-6"/></svg>
+      </span>
+      项目进度台 <span id="buildVer" style="font-size:11px;color:#6b7d72;margin-left:8px;font-weight:400">v2026-08-21-1145</span>
+    </div>
+    <div class="head-actions">
+      <button class="btn ghost sm" id="btnExport">导出JSON</button>
+      <button class="btn ghost sm" id="btnImport">导入JSON</button>
+      <button class="btn ghost sm" id="btnCopyPath">复制库路径</button>
+      <input type="file" id="fileImport" accept="application/json" style="display:none">
+    </div>
+    <div class="pathhint" id="pathHint"></div>
+  </div>
+</header>
+
+<!-- 项目筛选 -->
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-filter="all">全部项目</button>
+  <button class="tab" data-filter="active">进行中</button>
+  <button class="tab" data-filter="waiting">待处理</button>
+  <button class="tab" data-filter="hidden">已隐藏</button>
+</nav>
+
+<main>
+  <div class="toolbar">
+    <label class="switch"><input type="checkbox" id="showHidden"> 强制显示已隐藏项目</label>
+    <div class="spacer"></div>
+    <button class="btn sm" id="btnAddProject">+ 新建项目</button>
+  </div>
+  <div id="board"></div>
+</main>
+
+<!-- 今天要处理（置底） -->
+<section class="today">
+  <div class="today-card">
+    <h2>
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      今天要处理
+    </h2>
+    <div id="todaySub" class="today-sub">自动聚合未完成 / 今日到期 / 逾期的任务与里程碑</div>
+    <div id="todayList"></div>
+    <div id="todayMs"></div>
+  </div>
+</section>
+
+<!-- 项目弹窗 -->
+<div class="mask" id="maskProject">
+  <div class="modal">
+    <h3 id="projTitle">编辑项目</h3>
+    <div class="form-row"><label>项目号（如 项目13）</label><input id="pNo"></div>
+    <div class="form-row"><label>类型</label><input id="pType"></div>
+    <div class="form-row"><label>名称</label><input id="pName"></div>
+    <div class="form-row"><label>状态</label><input id="pStatus"></div>
+    <div class="form-row"><label>阶段</label><input id="pPhase"></div>
+    <div class="form-row"><label>协作方</label><input id="pPartner"></div>
+    <div class="form-row"><label>关键节点（YYYY-MM-DD，留空无）</label><input id="pMs" type="date"></div>
+    <div class="form-row"><label>备注</label><textarea id="pNote"></textarea></div>
+    <div class="form-row"><label class="switch"><input type="checkbox" id="pHidden"> 隐藏此项目</label></div>
+    <div class="modal-actions">
+      <button class="btn danger" id="btnProjDelete" style="margin-right:auto;display:none">删除</button>
+      <button class="btn ghost" id="btnProjCancel">取消</button>
+      <button class="btn" id="btnProjSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 任务弹窗 -->
+<div class="mask" id="maskTask">
+  <div class="modal">
+    <h3 id="taskTitle">编辑任务</h3>
+    <div class="form-row"><label>所属项目</label><select id="tProject"></select></div>
+    <div class="form-row"><label>标题</label><input id="tTitle"></div>
+    <div class="form-row"><label>优先级</label>
+      <select id="tPriority"><option value="P0">P0（最高）</option><option value="P1">P1</option><option value="P2">P2</option></select>
+    </div>
+    <div class="form-row"><label>截止（YYYY-MM-DD，留空无期限）</label><input id="tDue" type="date"></div>
+    <div class="modal-actions">
+      <button class="btn danger" id="btnTaskDelete" style="margin-right:auto;display:none">删除</button>
+      <button class="btn ghost" id="btnTaskCancel">取消</button>
+      <button class="btn" id="btnTaskSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 日报条目 -->
+<div class="mask" id="maskDiary">
+  <div class="modal">
+    <h3>写今日工作日志</h3>
+    <div class="form-row"><label>项目</label><select id="dProject"></select></div>
+    <div class="form-row"><label>工作内容（每行一条）</label><textarea id="dItems" placeholder="1.做了什么&#10;2.做了什么"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="btnDiaryCancel">取消</button>
+      <button class="btn" id="btnDiarySave">追加到今日日报</button>
+    </div>
+  </div>
+</div>
+
+<!-- 原始编辑日报 -->
+<div class="mask" id="maskRaw">
+  <div class="modal">
+    <h3>原始编辑（今日日报）</h3>
+    <div class="form-row"><label>直接编辑文件内容，保存即覆盖当日文件</label><textarea id="rawText" style="min-height:300px;font-family:monospace;font-size:13px"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="btnRawCancel">取消</button>
+      <button class="btn" id="btnRawSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  if(location.protocol === "file:"){
+    document.getElementById("bootErr").style.display = "block";
+  }
+
+  const API = "/api";
+  let projects = [], tasks = [], todayDiary = "", filterMode = "all";
+
+  function $(s){ return document.querySelector(s); }
+  function esc(s){ return (s==null?"":String(s)).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+  function todayStr(){
+    const d = new Date();
+    return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  }
+  function toast(m){
+    const t = $("#toast");
+    if(!t) return;
+    t.textContent = m; t.classList.add("show");
+    setTimeout(()=>t.classList.remove("show"), 1800);
+  }
+  function genId(){ return "t"+todayStr().replace(/-/g,"")+"-"+Math.random().toString(36).slice(2,7); }
+
+  async function api(method, path, body){
+    const opt = { method, headers: {"Content-Type":"application/json"} };
+    if(body) opt.body = JSON.stringify(body);
+    const r = await fetch(API + path, opt);
+    const ct = r.headers.get("content-type") || "";
+    const data = ct.includes("json") ? await r.json() : await r.text();
+    if(!r.ok){
+      const msg = (data && data.error) ? data.error : ("HTTP " + r.status);
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  function statusClass(s){
+    s = s || "";
+    if(/进行中|验收中|立项中|推进/.test(s)) return "bg-active";
+    if(/待汇报|等待|待处理|等待中|待/.test(s)) return "bg-waiting";
+    if(/已验收|已完成|完结|已结|收尾|结算/.test(s)) return "bg-done";
+    if(/调研|编写|沟通|持续|跟进|收集中/.test(s)) return "bg-progress";
+    return "bg-other";
+  }
+  function barClass(s){
+    s = s || "";
+    if(/进行中|验收中|立项中|推进/.test(s)) return "bar-active";
+    if(/待汇报|等待|待处理|待/.test(s)) return "bar-waiting";
+    if(/已验收|已完成|完结|收尾|结算/.test(s)) return "bar-done";
+    if(/调研|编写|沟通|持续|跟进|收集中/.test(s)) return "bar-progress";
+    return "bar-other";
+  }
+  function statusChip(s){
+    const cls = statusClass(s);
+    return `<span class="status-chip ${cls}">${esc(s || "—")}</span>`;
+  }
+  function priTag(p){
+    p = p || "P2";
+    const cls = p === "P0" ? "p0" : p === "P1" ? "p1" : "p2";
+    return `<span class="tag ${cls}">${p}</span>`;
+  }
+  function daysBetween(target){
+    const t = new Date(target + "T00:00:00");
+    const n = new Date(); n.setHours(0,0,0,0);
+    return Math.round((t - n) / 86400000);
+  }
+  function isActive(s){ return /进行中|验收中|立项中|推进|编写|调研|沟通|持续|进行/.test(s || ""); }
+  function isWaiting(s){ return /待|等待|汇报|结/.test(s || ""); }
+
+  /* 今日日报中属于某项目的块 */
+  function diaryBlocksForProject(p){
+    if(!todayDiary) return [];
+    const out = [];
+    todayDiary.split(/\n\s*\n/).forEach(part => {
+      if(!part.trim()) return;
+      const first = part.trim().split(/\r?\n/)[0].trim();
+      const no = (first.split(/\s+/)[0] || "");
+      if(no === p.no) out.push(part.trim());
+    });
+    return out;
+  }
+
+  /* ---------- 渲染主屏：每个项目一张卡片 ---------- */
+  function renderBoard(){
+    const g = $("#board");
+    if(!g) return;
+    try {
+      return _renderBoardImpl(g);
+    } catch(e){
+      console.error("[renderBoard] 失败:", e);
+      g.innerHTML = '<div class="empty" style="color:#c62828;background:#fff3e0;padding:16px;border:1px dashed #c62828;border-radius:8px">⚠️ 渲染失败：'+(e&&e.message?esc(e.message):"未知错误")+'<br><small style="color:#666">请按 F12 打开 Console 查看完整堆栈</small></div>';
+    }
+  }
+  function _renderBoardImpl(g){
+    const showH = ($("#showHidden") || {}).checked || false;
+    let list = (projects || []).filter(p => {
+      if(filterMode === "hidden") return !!p.hidden;
+      if(p.hidden && !showH) return false;
+      if(filterMode === "active") return isActive(p.status);
+      if(filterMode === "waiting") return isWaiting(p.status);
+      return true;
+    });
+    if(list.length === 0){
+      g.innerHTML = '<div class="empty">没有符合筛选条件的项目。点击「+ 新建项目」添加，或在筛选条切换。</div>';
+      return;
+    }
+    g.innerHTML = "";
+    list.forEach(p => {
+      const realIdx = projects.indexOf(p);
+      const card = document.createElement("div");
+      card.className = "card " + barClass(p.status) + (p.hidden ? " hidden-card" : "");
+
+      // 里程碑
+      let msHtml = "";
+      if(p.milestone){
+        const d = daysBetween(p.milestone);
+        const ringColor = d < 0 ? "#d32f2f" : d === 0 ? "#ef6c00" : "#1565c0";
+        const label = d < 0 ? `已逾期 ${-d} 天` : d === 0 ? "今天到期" : `剩 ${d} 天`;
+        msHtml =
+          `<div class="subsec">` +
+            `<div class="subsec-head" data-sub="ms"><span class="chev">▼</span><span class="ttl">里程碑</span></div>` +
+            `<div class="subsec-body"><div class="ms-compact">` +
+              `<div class="ms-ring" style="background:${ringColor}">${d < 0 ? `-${-d}` : d === 0 ? "今" : d}</div>` +
+              `<div class="ms-info"><div class="ms-name">${esc(p.name)}</div>` +
+              `<div class="ms-date">关键节点 ${esc(p.milestone)} · ${label}</div></div>` +
+            `</div></div></div>`;
+      }
+
+      // 待办（仅本项目）
+      const ptasks = (tasks || []).filter(t => t.project === p.no);
+      const openCount = ptasks.filter(t => !t.done).length;
+
+      // 今日日志（仅本项目）
+      const dblocks = diaryBlocksForProject(p);
+
+      card.innerHTML =
+        '<div class="card-head">' +
+          `<span class="pno">${esc(p.no)}</span>` +
+          `<span class="ptype ptype-${esc(p.type || "其他")}">${esc(p.type || "—")}</span>` +
+          `<span class="pname">${esc(p.name)}</span>` +
+          statusChip(p.status) +
+          '<div class="card-actions">' +
+            `<button class="btn ghost" data-act="edit" data-i="${realIdx}">编辑</button>` +
+            `<button class="btn ghost" data-act="hide" data-i="${realIdx}">${p.hidden ? "显示" : "隐藏"}</button>` +
+            `<button class="chev-btn" data-act="collapse">收起</button>` +
+          '</div>' +
+        '</div>' +
+        '<div class="card-body">' +
+          '<div class="card-detail">' +
+            `<div class="val"><span class="lbl">阶段</span>${esc(p.phase || "—")}</div>` +
+            `<div class="val"><span class="lbl">协作方</span>${esc(p.partner || "—")}</div>` +
+          '</div>' +
+          (p.note ? `<div class="note">${esc(p.note)}</div>` : "") +
+          // 待办子区块
+          `<div class="subsec" data-subwrap="task">` +
+            `<div class="subsec-head" data-sub="task"><span class="chev">▼</span><span class="ttl">待办</span>` +
+              `<span class="count-badge">${openCount}</span><div class="spacer"></div>` +
+              `<button class="btn ghost sm" data-act="addtask" data-i="${realIdx}">+ 待办</button></div>` +
+            `<div class="subsec-body" id="taskbody-${realIdx}"></div>` +
+          '</div>' +
+          // 日志子区块
+          `<div class="subsec" data-subwrap="diary">` +
+            `<div class="subsec-head" data-sub="diary"><span class="chev">▼</span><span class="ttl">今日日志</span>` +
+              `<div class="spacer"></div>` +
+              `<button class="btn ghost sm" data-act="adddiary" data-i="${realIdx}">写今日</button></div>` +
+            `<div class="subsec-body" id="diarybody-${realIdx}"></div>` +
+          '</div>' +
+          msHtml +
+        '</div>';
+
+      // 待办列表
+      const tb = card.querySelector("#taskbody-" + realIdx);
+      if(ptasks.length === 0){
+        tb.innerHTML = '<div class="empty">暂无待办，点「+ 待办」添加</div>';
+      } else {
+        ptasks.forEach(t => {
+          const overdue = t.due && !t.done && t.due < todayStr();
+          const dueHtml = t.due
+            ? `<span class="${overdue ? "overdue" : ""}">${overdue ? "逾期 " : "截止 "}${esc(t.due)}</span>`
+            : `<span class="tag" style="opacity:.7">无期限</span>`;
+          const row = document.createElement("div");
+          row.className = "titem" + (t.done ? " done" : "");
+          row.innerHTML =
+            `<input type="checkbox" class="cb" ${t.done ? "checked" : ""} data-task="${esc(t.id)}">` +
+            '<div class="tmain">' +
+              `<div class="ti-title">${esc(t.title)}</div>` +
+              `<div class="ti-meta">${priTag(t.priority)}${dueHtml}</div>` +
+            '</div>' +
+            '<div class="pactions">' +
+              `<button class="btn ghost" data-act="edittask" data-id="${esc(t.id)}">编辑</button>` +
+              `<button class="btn ghost" data-act="deltask" data-id="${esc(t.id)}">删</button>` +
+            '</div>';
+          row.querySelector(".cb").onchange = async e => { await toggleTask(t.id, e.target.checked); };
+          row.querySelector('[data-act="edittask"]').onclick = () => openTaskById(t.id);
+          row.querySelector('[data-act="deltask"]').onclick = () => delTaskById(t.id);
+          tb.appendChild(row);
+        });
+      }
+
+      // 日志预览
+      const db = card.querySelector("#diarybody-" + realIdx);
+      if(dblocks.length === 0){
+        db.innerHTML = '<div class="empty">今日暂无该项目的日志</div>';
+      } else {
+        const pre = document.createElement("pre");
+        pre.className = "diary-mini";
+        pre.textContent = dblocks.join("\n\n");
+        db.appendChild(pre);
+      }
+
+      // 事件
+      card.querySelector('[data-act="edit"]').onclick = () => openProject(realIdx);
+      card.querySelector('[data-act="hide"]').onclick = () => toggleHide(realIdx);
+      card.querySelector('[data-act="collapse"]').onclick = e => {
+        card.classList.toggle("collapsed");
+        e.target.textContent = card.classList.contains("collapsed") ? "展开" : "收起";
+      };
+      card.querySelector('[data-sub="task"]').onclick = e => {
+        e.target.closest(".subsec").classList.toggle("collapsed");
+      };
+      card.querySelector('[data-sub="diary"]').onclick = e => {
+        e.target.closest(".subsec").classList.toggle("collapsed");
+      };
+      const msHead = card.querySelector('[data-sub="ms"]');
+      if(msHead) msHead.onclick = e => { e.target.closest(".subsec").classList.toggle("collapsed"); };
+      card.querySelector('[data-act="addtask"]').onclick = () => openTask(-1, p.no);
+      card.querySelector('[data-act="adddiary"]').onclick = () => openDiaryAdd(p.no);
+
+      g.appendChild(card);
+    });
+  }
+
+  /* ---------- 渲染：今天要处理 ---------- */
+  function renderToday(){
+    try { return _renderTodayImpl(); }
+    catch(e){ console.error("[renderToday] 失败:", e); }
+  }
+  function _renderTodayImpl(){
+    const t = $("#todayList"), tm = $("#todayMs");
+    if(!t || !tm) return;
+    t.innerHTML = ""; tm.innerHTML = "";
+    const td = todayStr();
+    let items = [];
+    (tasks || []).filter(x => !x.done).forEach(x => {
+      const overdue = x.due && x.due < td;
+      const show = !x.due || x.due <= td;
+      if(!show) return;
+      items.push({ x, overdue });
+    });
+    if(items.length === 0){
+      t.innerHTML = '<div class="empty" style="padding:14px">暂无待处理任务 🎉</div>';
+    } else {
+      items.forEach(it => {
+        const x = it.x;
+        const div = document.createElement("div");
+        div.className = "today-item";
+        const dueHtml = x.due
+          ? `<span class="${it.overdue ? "overdue" : ""}">${it.overdue ? "逾期 " : "截止 "}${esc(x.due)}</span>`
+          : `<span>无期限</span>`;
+        div.innerHTML =
+          `<input type="checkbox" class="cb" data-task="${esc(x.id)}">` +
+          '<div class="ti-body"><div class="ti-title">'+esc(x.title)+'</div>' +
+          '<div class="ti-meta">'+priTag(x.priority)+'<span class="tag">'+esc(x.project)+'</span>'+dueHtml+'</div></div>';
+        div.querySelector(".cb").onchange = async e => { await toggleTask(x.id, e.target.checked); };
+        t.appendChild(div);
+      });
+    }
+    let msAlerts = [];
+    (projects || []).filter(p => p.milestone).forEach(p => {
+      const d = daysBetween(p.milestone);
+      if(d < 0 || d === 0) msAlerts.push({ p, d });
+    });
+    msAlerts.forEach(a => {
+      const div = document.createElement("div");
+      div.className = "milestone-alert";
+      div.innerHTML = `⏰ 里程碑${a.d < 0 ? `已逾期 ${-a.d} 天` : "今天到期"}：<b>${esc(a.p.name)}</b> — 关键节点 ${esc(a.p.milestone)}`;
+      tm.appendChild(div);
+    });
+    const open = (tasks || []).filter(x => !x.done).length;
+    $("#todaySub").textContent = `未完成 ${open} 项 · 今日/逾期 ${items.length} 项` + (msAlerts.length ? ` · 里程碑提醒 ${msAlerts.length} 项` : "");
+  }
+
+  /* ---------- 日报加载 ---------- */
+  async function loadTodayDiary(){
+    try{
+      const r = await api("GET", "/diary?date=" + todayStr());
+      todayDiary = r.content || "";
+    }catch(e){ todayDiary = ""; }
+  }
+
+  /* ---------- 项目编辑 ---------- */
+  function openProject(idx){
+    editingProjIdx = idx;
+    const p = idx >= 0 ? projects[idx] : {};
+    $("#projTitle").textContent = idx >= 0 ? "编辑项目" : "新建项目";
+    $("#pNo").value = p.no || "";
+    $("#pType").value = p.type || "";
+    $("#pName").value = p.name || "";
+    $("#pStatus").value = p.status || "";
+    $("#pPhase").value = p.phase || "";
+    $("#pPartner").value = p.partner || "";
+    $("#pMs").value = p.milestone || "";
+    $("#pNote").value = p.note || "";
+    $("#pHidden").checked = !!p.hidden;
+    $("#btnProjDelete").style.display = idx >= 0 ? "" : "none";
+    $("#maskProject").classList.add("show");
+  }
+  function closeProject(){ $("#maskProject").classList.remove("show"); }
+  async function saveProject(){
+    const obj = {
+      no: $("#pNo").value.trim(), type: $("#pType").value.trim(), name: $("#pName").value.trim(),
+      status: $("#pStatus").value.trim(), phase: $("#pPhase").value.trim(), partner: $("#pPartner").value.trim(),
+      milestone: $("#pMs").value || "", note: $("#pNote").value.trim(), hidden: $("#pHidden").checked
+    };
+    if(!obj.name){ toast("名称必填"); return; }
+    try{
+      if(editingProjIdx >= 0) projects[editingProjIdx] = { ...projects[editingProjIdx], ...obj };
+      else projects.push(obj);
+      await api("POST", "/projects", projects);
+      closeProject(); renderBoard(); renderToday();
+      toast("已保存");
+    }catch(e){ toast("保存失败：" + (e.message || e)); }
+  }
+  async function delProject(){
+    if(editingProjIdx < 0) return;
+    if(!confirm("确认删除该项目？")) return;
+    projects.splice(editingProjIdx, 1);
+    await api("POST", "/projects", projects);
+    closeProject(); renderBoard(); renderToday();
+    toast("已删除");
+  }
+  async function toggleHide(idx){
+    projects[idx].hidden = !projects[idx].hidden;
+    await api("POST", "/projects", projects);
+    renderBoard();
+  }
+
+  /* ---------- 任务编辑 ---------- */
+  function fillProjectSelect(sel, presetNo){
+    sel.innerHTML = "";
+    projects.forEach(p => {
+      const o = document.createElement("option");
+      o.value = p.no; o.textContent = (p.no || "") + " " + (p.name || "");
+      sel.appendChild(o);
+    });
+    if(presetNo) sel.value = presetNo;
+  }
+  let editingTaskIdx = -1;
+  function openTask(idx, presetNo){
+    editingTaskIdx = idx;
+    const x = idx >= 0 ? tasks[idx] : {};
+    $("#taskTitle").textContent = idx >= 0 ? "编辑任务" : "新建任务";
+    const sel = $("#tProject");
+    fillProjectSelect(sel, presetNo || (idx >= 0 ? x.project : ""));
+    $("#tTitle").value = x.title || "";
+    $("#tPriority").value = x.priority || "P2";
+    $("#tDue").value = x.due || "";
+    $("#btnTaskDelete").style.display = idx >= 0 ? "" : "none";
+    $("#maskTask").classList.add("show");
+  }
+  function closeTask(){ $("#maskTask").classList.remove("show"); }
+  async function saveTask(){
+    const obj = {
+      id: editingTaskIdx >= 0 ? tasks[editingTaskIdx].id : genId(),
+      title: $("#tTitle").value.trim(),
+      project: $("#tProject").value,
+      priority: $("#tPriority").value,
+      due: $("#tDue").value || "",
+      done: editingTaskIdx >= 0 ? !!tasks[editingTaskIdx].done : false
+    };
+    if(!obj.title){ toast("标题必填"); return; }
+    try{
+      if(editingTaskIdx >= 0) tasks[editingTaskIdx] = obj; else tasks.push(obj);
+      await api("POST", "/tasks", tasks);
+      closeTask(); renderBoard(); renderToday();
+      toast("已保存");
+    }catch(e){ toast("保存失败：" + (e.message || e)); }
+  }
+  async function delTaskById(id){
+    if(!confirm("确认删除该任务？")) return;
+    const i = tasks.findIndex(t => t.id === id);
+    if(i < 0) return;
+    tasks.splice(i, 1);
+    await api("POST", "/tasks", tasks);
+    renderBoard(); renderToday();
+  }
+  function delTaskFromModal(){
+    if(editingTaskIdx < 0) return;
+    closeTask();
+    const id = tasks[editingTaskIdx].id;
+    delTaskById(id);
+  }
+  function openTaskById(id){
+    const i = tasks.findIndex(t => t.id === id);
+    if(i >= 0) openTask(i);
+  }
+  async function toggleTask(id, done){
+    const x = tasks.find(t => t.id === id);
+    if(!x) return;
+    x.done = !!done;
+    await api("POST", "/tasks", tasks);
+    renderBoard(); renderToday();
+  }
+
+  /* ---------- 日报 ---------- */
+  function fillDiarySelect(presetNo){
+    const sel = $("#dProject");
+    sel.innerHTML = "";
+    projects.forEach(p => {
+      const o = document.createElement("option");
+      o.value = p.no + "||" + p.type + "||" + p.name;
+      o.textContent = (p.no || "") + " " + (p.name || "");
+      sel.appendChild(o);
+    });
+    if(presetNo){
+      // 找到 value 以 presetNo+"||" 开头的项
+      for(const o of sel.options){ if(o.value.indexOf(presetNo + "||") === 0){ sel.value = o.value; break; } }
+    }
+  }
+  function openDiaryAdd(presetNo){
+    fillDiarySelect(presetNo);
+    $("#dItems").value = "";
+    $("#maskDiary").classList.add("show");
+  }
+  function closeDiaryAdd(){ $("#maskDiary").classList.remove("show"); }
+  async function saveDiaryAdd(){
+    const date = todayStr();
+    const parts = $("#dProject").value.split("||");
+    const items = $("#dItems").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if(items.length === 0){ toast("请填写工作内容"); return; }
+    const block = { project_no: parts[0] || "", type: parts[1] || "", name: parts[2] || "", items };
+    try{
+      await api("POST", "/diary", { date, mode:"append", blocks:[block] });
+      closeDiaryAdd();
+      await loadTodayDiary();
+      renderBoard();
+      toast("已追加");
+    }catch(e){ toast("追加失败：" + (e.message || e)); }
+  }
+  async function openRaw(){
+    try{
+      const r = await api("GET", "/diary?date=" + todayStr());
+      $("#rawText").value = r.content || "";
+      $("#maskRaw").classList.add("show");
+    }catch(e){ toast("加载失败：" + (e.message || e)); }
+  }
+  async function saveRaw(){
+    try{
+      await api("POST", "/diary", { date: todayStr(), mode:"raw", text: $("#rawText").value });
+      $("#maskRaw").classList.remove("show");
+      await loadTodayDiary(); renderBoard();
+      toast("已保存");
+    }catch(e){ toast("保存失败：" + (e.message || e)); }
+  }
+
+  /* ---------- 导入导出 ---------- */
+  async function exportJson(){
+    try{
+      const [p, t] = await Promise.all([api("GET","/projects"), api("GET","/tasks")]);
+      const blob = new Blob([JSON.stringify({projects:p||[], tasks:t||[]}, null, 2)], {type:"application/json"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "project-board-" + todayStr() + ".json";
+      document.body.appendChild(a); a.click(); a.remove();
+    }catch(e){ toast("导出失败：" + (e.message || e)); }
+  }
+  async function importJson(file){
+    try{
+      const txt = await file.text();
+      const data = JSON.parse(txt);
+      await api("POST", "/import", { projects: data.projects || [], tasks: data.tasks || [] });
+      await loadAll();
+      toast("已导入");
+    }catch(e){ toast("JSON 解析失败"); }
+  }
+
+  /* ---------- 加载 ---------- */
+  let editingProjIdx = -1;
+  async function loadAll(){
+    if(location.protocol === "file:") return;
+    $("#board").innerHTML = '<div class="empty">加载中…</div>';
+    try{
+      const [p, t] = await Promise.all([
+        api("GET", "/projects").catch(e => { console.error("API /projects 失败:", e); return []; }),
+        api("GET", "/tasks").catch(e => { console.error("API /tasks 失败:", e); return []; })
+      ]);
+      projects = p || [];
+      tasks = t || [];
+      console.log("[loadAll] projects:", projects.length, "tasks:", tasks.length);
+      await loadTodayDiary();
+    }catch(e){
+      projects = []; tasks = []; todayDiary = "";
+      console.error("[loadAll] 整体失败:", e);
+      toast("加载失败：" + (e.message || e));
+    }
+    try { renderBoard(); } catch(e){ console.error("[renderBoard 外层] 失败:", e); }
+    try { renderToday(); } catch(e){ console.error("[renderToday 外层] 失败:", e); }
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  function bindClick(id, fn){
+    const el = typeof id === "string" ? $(id) : id;
+    if(el && fn) el.onclick = fn;
+  }
+  function bindChange(id, fn){
+    const el = typeof id === "string" ? $(id) : id;
+    if(el && fn) el.onchange = fn;
+  }
+  function bind(){
+    try{
+      document.querySelectorAll(".tab").forEach(t => {
+        t.onclick = () => {
+          document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+          t.classList.add("active");
+          filterMode = t.dataset.filter;
+          renderBoard();
+        };
+      });
+      bindChange("#showHidden", renderBoard);
+      bindClick("#btnAddProject", () => openProject(-1));
+      bindClick("#btnProjCancel", closeProject);
+      bindClick("#btnProjSave", saveProject);
+      bindClick("#btnProjDelete", delProject);
+      bindClick("#btnTaskCancel", closeTask);
+      bindClick("#btnTaskSave", saveTask);
+      bindClick("#btnTaskDelete", delTaskFromModal);
+      bindClick("#btnDiaryCancel", closeDiaryAdd);
+      bindClick("#btnDiarySave", saveDiaryAdd);
+      // 旧版「原始编辑」入口已重构成卡片内「写今日」+ 日志原始查看放在 maskRaw，仍保留 raw 弹窗的关闭按钮
+      bindClick("#btnRawCancel", () => $("#maskRaw") && $("#maskRaw").classList.remove("show"));
+      bindClick("#btnRawSave", saveRaw);
+      bindClick("#btnExport", exportJson);
+      bindClick("#btnImport", () => $("#fileImport") && $("#fileImport").click());
+      bindChange("#fileImport", e => { if(e.target.files[0]) importJson(e.target.files[0]); e.target.value = ""; });
+      bindClick("#btnCopyPath", async () => {
+        const p = "D:\\Survey_Hub";
+        try{ await navigator.clipboard.writeText(p); toast("已复制：" + p); }catch(e){ toast("路径：" + p); }
+      });
+      document.querySelectorAll(".mask").forEach(m => m.onclick = e => { if(e.target === m) m.classList.remove("show"); });
+      const ph = $("#pathHint"); if(ph) ph.textContent = "数据根目录：D:\\Survey_Hub（看板项目.md / 看板任务.md / 101_工作日报）";
+      console.log("[bind] 完成");
+    }catch(e){
+      console.error("[bind] 失败:", e);
+      toast("事件绑定失败：" + (e.message || e));
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", () => { bind(); loadAll(); });
+})();
+</script>
+</body>
+</html>

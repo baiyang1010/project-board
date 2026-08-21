@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# 本地运行产物
+*.log
+.DS_Store
+
+# 数据不入库：看板数据写在 D:\Survey_Hub（Obsidian 库），与代码分离
